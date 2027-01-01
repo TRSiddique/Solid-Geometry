@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ঘন জ্যামিতি (3D ল্যাব)</title>
+<meta name="description" content="ঘনবস্তুর 3D মডেল, ক্ষেত্রফল ও আয়তনের হিসাব এবং অনুশীলনীর সমাধান।">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2f1;--pan:#fff;--ink:#17302e;--line:#c3d0cd;--acc:#0b7269;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#101c1c;--pan:#172727;--ink:#e2efec;--line:#34504d;--acc:#4cc7b8;--on:#06201d}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#101c1c;--pan:#172727;--ink:#e2efec;--line:#34504d;--acc:#4cc7b8;--on:#06201d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'Hind Siliguri',sans-serif}
+main{max-width:1000px;margin:auto;padding:16px}
+h1{font-size:1.5rem;margin:0 0 8px}
+button{font:inherit;color:var(--ink);background:var(--pan);border:1px solid var(--line);border-radius:6px;padding:4px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+canvas{display:block;width:100%;background:var(--pan);border:1px solid var(--line);border-radius:8px;touch-action:none}
+label{display:block;font-weight:600}
+input{width:100%;accent-color:var(--acc)}
+#out s{color:#e5484d}
+#out{white-space:pre-line;border-top:2px solid var(--acc);padding-top:8px}
+button{min-height:42px}
+input[type=range]{height:40px;margin:0}
+.vw{align-self:start;position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--bg);padding-bottom:4px}
+#view{background:linear-gradient(160deg,#fff4d6,#dff3ff 55%,#f6e1ff)}
+@media(max-width:720px){main{padding:10px}h1{font-size:1.25rem}#tabs{flex-wrap:nowrap;overflow-x:auto}#tabs button{white-space:nowrap}#view{max-height:52vh}main{padding:6px}body{font-size:13.5px;line-height:1.5;-webkit-text-size-adjust:100%;text-size-adjust:100%}h1{font-size:1.05rem}button{min-height:34px;padding:2px 10px}input[type=range]{height:32px}.row{gap:5px;margin-bottom:6px}}
+#draw{max-width:260px;margin-bottom:8px}
+</style></head><body><main>
+<h1>ঘন জ্যামিতি (3D ল্যাব)</h1>
+<div class="row" id="tabs"></div>
+<div class="cols">
+<div class="vw"><canvas id="view" aria-label="3D মডেল"></canvas><svg id="cutsvg" viewBox="0 0 500 480" style="display:none;width:100%;max-height:60vh;background:#fff;border:1px solid var(--line);border-radius:8px" role="img" aria-label="গোলকের তলচ্ছেদ"></svg><small id="hint">টেনে ঘোরাও</small></div>
+<div>
+<div id="lathe" hidden>
+<div class="row" id="presets"></div>
+<canvas id="draw" style="display:none" width="260" height="260" aria-label="দ্বিমাত্রিক নকশা"></canvas>
+<div class="row"><button id="spin">ঘুরিয়ে বানাও</button></div>
+</div>
+<div class="row" id="samples" style="display:none"></div>
+<div class="row" id="qs" style="display:none"></div>
+<div id="sl"></div>
+<div id="out"></div>
+</div></div>
+<footer style="text-align:center;border-top:1px solid var(--line);margin-top:20px;padding:12px 0">© <a href="https://wa.me/8801601450821" target="_blank" rel="noopener" aria-label="TRS WhatsApp" style="color:var(--acc);font-weight:600;display:inline-block;padding:8px">TRS</a></footer></main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),PI=Math.PI;
+const bn=x=>(+x.toFixed(2)).toString().replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+const V=$('view'),R=new THREE.WebGLRenderer({canvas:V,antialias:true,alpha:true});
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(40,4/3,.1,500),G=new THREE.Group();
+S.add(G,new THREE.HemisphereLight(0xffffff,0x334444,1));
+const L=new THREE.DirectionalLight(0xffffff,.5);L.position.set(5,8,6);S.add(L);
+C.position.set(0,9,30);C.lookAt(0,0,0);
+let rx=0,ry=.6,drag;
+V.onpointerdown=e=>{drag=[e.clientX,e.clientY];V.setPointerCapture(e.pointerId)};
+V.onpointermove=e=>{if(!drag)return;ry+=(e.clientX-drag[0])*.01;rx=Math.max(-1.3,Math.min(1.3,rx+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];render()};
+V.onpointerup=V.onpointercancel=()=>drag=null;
+function render(){if(!V.parentNode.clientWidth)return;const w=V.parentNode.clientWidth,h=Math.min(w*(innerWidth<=720?1.05:.8),innerWidth<=720?innerHeight*.52:600);R.setPixelRatio(devicePixelRatio);R.setSize(w,h,false);V.style.height=h+'px';C.aspect=w/h;C.zoom=innerWidth<=720?1.15:1;C.updateProjectionMatrix();G.rotation.set(rx,ry,0);R.render(S,C)}
+function tag(text,color){const c=document.createElement('canvas');c.width=c.height=96;const g=c.getContext('2d');
+ g.fillStyle=color;g.beginPath();g.arc(48,48,44,0,7);g.fill();g.fillStyle='#fff';g.font=`bold ${text.length>1?44:60}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(text,48,50);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));sp.scale.set(1.5,1.5,1);sp.renderOrder=3;return sp}
+const INK={R:'#1d3fd1',b:'#7c3aed',PB:'#7b1fa2',L:'#7c5c00',H:'#7c5c00',a:'#d6006c',h:'#1d3fd1',r:'#c2410c',l:'#15803d'};
+function paint(g,hex){const n=g.index?g.toNonIndexed():g,c=new THREE.Color(hex),a=new Float32Array(n.attributes.position.count*3);
+ for(let i=0;i<a.length;i+=3)c.toArray(a,i);n.setAttribute('color',new THREE.BufferAttribute(a,3));return n}
+function show(geo,edges,marks=[],full){
+ let parts=null;if(Array.isArray(geo)){parts=geo.map(([g,hex,op])=>[paint(g,hex),op||1]);
+  const pos=[],cl=[];parts.forEach(([g])=>{pos.push(...g.attributes.position.array);cl.push(...g.attributes.color.array)});
+  geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(cl,3));geo.computeVertexNormals()}
+ G.children.slice().forEach(o=>{if(!o.isSprite)o.geometry.dispose();if(o.material.map)o.material.map.dispose();o.material.dispose();G.remove(o)});
+ if(geo.index){const old=geo;geo=geo.toNonIndexed();old.dispose()}
+ geo.computeBoundingBox();const b=geo.boundingBox,c=b.getCenter(new THREE.Vector3()),s=b.getSize(new THREE.Vector3()),m0=Math.max(s.x,s.y,s.z,.1);full=full||((cur=='prism'||cur=='pyr')?39:20);if(full<0)full=m0;const k=16*Math.pow(m0/full,.25)/m0;
+ if(!parts){const P0=geo.attributes.position,col=new Float32Array(P0.count*3),q=new THREE.Color(),faces=new Map(),faceted=cur=='prism'||cur=='pyr'||(cur=='ex'&&exFace);
+ const PAL=[0xe53935,0x1e88e5,0xfdd835,0x43a047,0x8e24aa,0xfb8c00,0x00acc1,0xec407a,0x6d4c41,0x7cb342];
+ const at3=i=>new THREE.Vector3().fromBufferAttribute(P0,i);
+ for(let i=0;i<P0.count;i+=3){const u=at3(i),nv=at3(i+1).sub(u).cross(at3(i+2).sub(u)).normalize();
+  const flat=Math.abs(nv.y)>.999,key=nv.toArray().map(v=>Math.round(v*50)).join();
+  if(faceted){if(!faces.has(key))faces.set(key,PAL[faces.size%PAL.length]);q.set(faces.get(key))}
+  else q.set(flat?0xfdd835:0x1e88e5);
+  for(let j=0;j<3;j++)q.toArray(col,(i+j)*3)}
+ geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+ }
+ geo.translate(-c.x,-c.y,-c.z);geo.scale(k,k,k);
+ if(parts){parts.forEach(([g,op])=>{g.translate(-c.x,-c.y,-c.z);g.scale(k,k,k);
+  G.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:2,transparent:op<1,opacity:op,depthWrite:op==1})));
+  if(cur!='cut'&&cur!='ex')return;G.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,30),new THREE.LineBasicMaterial({color:0x3b2a55})))});}
+ else G.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:2,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1})));
+ if(cur!='cut')G.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,edges||20),new THREE.LineBasicMaterial({color:0x3b2a55})));
+ marks.forEach(([t,p1,p2])=>{const u=new THREE.Vector3(...p1).sub(c).multiplyScalar(k),v=new THREE.Vector3(...p2).sub(c).multiplyScalar(k),d=v.clone().sub(u),mid=u.clone().add(v).multiplyScalar(.5);
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,d.length(),8),new THREE.MeshBasicMaterial({color:INK[t]||'#334155',depthTest:false,transparent:true}));
+  m.position.copy(mid);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.renderOrder=2;
+  const sp=tag(t,INK[t]||'#334155');sp.position.copy(mid);G.add(m,sp)});
+ render()}
+const N={n:['ভূমির বাহু সংখ্যা n',3,8,4],a:['বাহু a',1,15,6],h:['উচ্চতা h',1,20,10],r:['ব্যাসার্ধ r',1,10,5],t:['ঘূর্ণন কোণ (ডিগ্রি)',5,360,360],d:['কেন্দ্র থেকে কাটার দূরত্ব h',0,15,5],L:['মোট দৈর্ঘ্য L',2,20,10],R:['ব্যাসার্ধ r',1,15,10],H:['ঘনবস্তুর উচ্চতা H',1,20,8]};
+const val={};for(const k in N)val[k]=N[k][3];
+const cyl=(r1,r2,h,n)=>new THREE.CylinderGeometry(r1,r2,h,n);
+const M={
+prism:['প্রিজম',['n','a','h'],({n,a,h})=>{const R0=a/2/Math.sin(PI/n),A=n*a*a/4/Math.tan(PI/n);
+ const u=[0,-h/2,R0],v=[R0*Math.sin(2*PI/n),-h/2,R0*Math.cos(2*PI/n)];
+ return[cyl(R0,R0,h,n),`ভূমির ক্ষেত্রফল = ${bn(A)}
+সমগ্রতল = 2×ভূমি + পরিসীমা×h = ${bn(2*A+n*a*h)} বর্গ একক
+আয়তন = ভূমি×h = ${bn(A*h)} ঘন একক`,[['a',u,v],['h',[0,-h/2,0],[0,h/2,0]]]]}],
+pyr:['পিরামিড',['n','a','h'],({n,a,h})=>{const R0=a/2/Math.sin(PI/n),r=a/2/Math.tan(PI/n),A=n*a*r/2,l=Math.hypot(h,r);
+ const y=-h/2,m=[r*Math.sin(PI/n),y,r*Math.cos(PI/n)];
+ return[new THREE.ConeGeometry(R0,h,n),`ভূমির ক্ষেত্রফল = ${bn(A)}
+হেলানো উচ্চতা l = √(h² + r²) = ${bn(l)}
+সমগ্রতল = ভূমি + ½×পরিসীমা×l = ${bn(A+n*a*l/2)} বর্গ একক
+আয়তন = ⅓×ভূমি×h = ${bn(A*h/3)} ঘন একক`,[['a',[0,y,R0],[R0*Math.sin(2*PI/n),y,R0*Math.cos(2*PI/n)]],['h',[0,y,0],[0,h/2,0]],['r',[0,y,0],m],['l',[0,h/2,0],m]]]}],
+lathe:['লেদ মেশিন',['t']],
+cyl:['বেলন',['r','h'],({r,h})=>[cyl(r,r,h,64),`বক্রতল = 2πrh = ${bn(2*PI*r*h)}
+সমগ্রতল = 2πr(r+h) = ${bn(2*PI*r*(r+h))} বর্গ একক
+আয়তন = πr²h = ${bn(PI*r*r*h)} ঘন একক`,[['r',[0,h/2,0],[r,h/2,0]],['h',[0,-h/2,0],[0,h/2,0]]]]],
+cone:['কোণক',['r','h'],({r,h})=>{const l=Math.hypot(r,h);return[new THREE.ConeGeometry(r,h,64),`হেলানো উচ্চতা l = ${bn(l)}
+বক্রতল = πrl = ${bn(PI*r*l)}
+সমগ্রতল = πr(r+l) = ${bn(PI*r*(r+l))} বর্গ একক
+আয়তন = ⅓πr²h = ${bn(PI*r*r*h/3)} ঘন একক`,[['r',[0,-h/2,0],[r,-h/2,0]],['h',[0,-h/2,0],[0,h/2,0]],['l',[0,h/2,0],[r,-h/2,0]]]]}],
+sph:['গোলক',['r'],({r})=>[new THREE.SphereGeometry(r,32,20),`পৃষ্ঠতল = 4πr² = ${bn(4*PI*r*r)} বর্গ একক
+আয়তন = (4/3)πr³ = ${bn(4/3*PI*r**3)} ঘন একক`,[['r',[0,0,0],[r,0,0]]]]],
+hemi:['অর্ধগোলক',['r'],({r})=>{const p=[new THREE.Vector2(0,0)];for(let i=0;i<=20;i++)p.push(new THREE.Vector2(r*Math.cos(i*PI/40),r*Math.sin(i*PI/40)));
+ return[new THREE.LatheGeometry(p,64),`বক্রতল = 2πr² = ${bn(2*PI*r*r)}
+সমগ্রতল = 3πr² = ${bn(3*PI*r*r)} বর্গ একক
+আয়তন = (2/3)πr³ = ${bn(2/3*PI*r**3)} ঘন একক`,[['r',[0,0,0],[r,0,0]],['h',[0,0,0],[0,r,0]]]]}]};
+const lat=pts=>new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(...p)),64);
+const bowl=(r,y)=>lat(Array.from({length:21},(_,i)=>[r*Math.sin(i*PI/40),y-r*Math.cos(i*PI/40)]));
+const dome=(r,y)=>lat(Array.from({length:21},(_,i)=>[r*Math.cos(i*PI/40),y+r*Math.sin(i*PI/40)]));
+Object.assign(M,{
+cut:['গোলক কাটো',['R','d'],({R:r,d})=>{d=Math.min(d,r);const x=Math.sqrt(r*r-d*d);cutDraw(r,d,x);
+ return[null,`PB² = OB² − OP² = r² − h² = ${bn(r*r)} − ${bn(d*d)} = ${bn(r*r-d*d)}
+তলচ্ছেদের ব্যাসার্ধ PB = ${bn(x)}
+ক্ষেত্রফল = π(r² − h²) = ${bn(PI*x*x)} বর্গ একক${d==r?'\nh = r, তাই বৃত্তটি একটি বিন্দু':d==0?'\nএটি গুরুবৃত্ত':''}`]}],
+cap:['ক্যাপসুল',['L','r'],({L,r})=>{const l=Math.max(0,L-2*r),t=l+2*r;
+ return[[[bowl(r,-l/2+0),0xe53935],[lat([[r,-l/2],[r,l/2]]),0x1e88e5],[dome(r,l/2),0x43a047]],`সিলিন্ডার অংশ l = L − 2r = ${bn(l)}${L<2*r?' (L কমপক্ষে 2r, তাই L = '+bn(t)+')':''}
+সমগ্রতল = 4πr² + 2πrl = ${bn(4*PI*r*r+2*PI*r*l)} বর্গ একক
+<s>2πr²</s> সিলিন্ডারের দুই মুখ বাদ
+আয়তন = (4/3)πr³ + πr²l = ${bn(4/3*PI*r**3+PI*r*r*l)} ঘন একক`,
+ [['r',[0,0,0],[r,0,0]],['L',[r*1.4,-t/2,0],[r*1.4,t/2,0]]]]},30],
+ice:['কোণক + অর্ধগোলক',['r','h'],({r,h})=>{const l=Math.hypot(r,h);
+ return[[[bowl(r,0),0xec407a],[lat([[r,0],[0,h]]),0xfb8c00]],`হেলানো উচ্চতা l = ${bn(l)}
+সমগ্রতল = 2πr² + πrl = ${bn(2*PI*r*r+PI*r*l)} বর্গ একক
+<s>2 × πr²</s> জোড়া লাগা দুই বৃত্ত বাদ
+আয়তন = (2/3)πr³ + ⅓πr²h = ${bn(2/3*PI*r**3+PI*r*r*h/3)} ঘন একক`,
+ [['r',[0,0,0],[r,0,0]],['h',[0,0,0],[0,h,0]],['l',[0,h,0],[r,0,0]]]]},30],
+tower:['ঘনবস্তু + পিরামিড',['a','H','h'],({a,H,h})=>{const R0=a/Math.SQRT2,l=Math.hypot(h,a/2),y=H/2,e=a/2;
+ const box=new THREE.BoxGeometry(a,H,a),top=new THREE.ConeGeometry(R0,h,4,1,true).rotateY(PI/4).translate(0,y+h/2,0);
+ return[[[box,0x1e88e5],[top,0xe53935]],`পিরামিডের হেলানো উচ্চতা l = ${bn(l)}
+সমগ্রতল = a² + 4aH + 2al = ${bn(a*a+4*a*H+2*a*l)} বর্গ একক
+<s>2a²</s> জোড়া লাগা দুই বর্গ বাদ
+আয়তন = a²H + ⅓a²h = ${bn(a*a*H+a*a*h/3)} ঘন একক`,
+ [['a',[-e,-y,e],[e,-y,e]],['H',[e,-y,e],[e,y,e]],['h',[0,y,0],[0,y+h,0]],['l',[0,y+h,0],[0,y,e]]]]},40]});
+function cutDraw(r,d,x){const R=60+r*9,cx=250,cy=240,py=cy-R*d/r,px=R*x/r,w=R*1.2,q=R*.15,sk=R*.15,B=cx+px;
+ const line=(a,b,c,e,col,wd,dash='')=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${e}" stroke="${col}" stroke-width="${wd}" stroke-dasharray="${dash}" stroke-linecap="round"/>`;
+ const text=(t,a,b,col='#1c2024')=>`<text x="${a}" y="${b}" fill="${col}" font-size="26" font-style="italic" font-family="serif" text-anchor="middle">${t}</text>`;
+ const dot=(a,b)=>`<circle cx="${a}" cy="${b}" r="7" fill="#1c2024"/>`;
+ $('cutsvg').innerHTML=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="#e6eefb" stroke="#1c2024" stroke-width="4"/>
+<ellipse cx="${cx}" cy="${cy}" rx="${R}" ry="${R*.22}" fill="none" stroke="#5b616b" stroke-width="2" stroke-dasharray="10 8"/>
+${line(cx,cy-R,cx,cy+R,'#5b616b',2.5,'10 8')}
+<polygon points="${cx-w+sk},${py-q} ${cx+w+sk},${py-q} ${cx+w-sk},${py+q} ${cx-w-sk},${py+q}" fill="#f6a56b" fill-opacity=".22" stroke="#c4540a" stroke-width="2"/>
+<ellipse cx="${cx}" cy="${py}" rx="${px}" ry="${px*.22}" fill="#c4540a" fill-opacity=".35" stroke="#c4540a" stroke-width="4"/>
+${line(cx,cy,cx,py,'#8a6a10',5)}${line(cx,py,B,py,'#c4540a',5)}${line(cx,cy,B,py,'#2353c4',5)}
+${dot(cx,cy)}${dot(cx,py)}${dot(B,py)}
+${text('A',cx,cy-R-12)}${text('C',cx,cy+R+30)}${text('O',cx-24,cy+8)}${text('P',cx-22,py-10)}${text('B',B+22,py-10)}
+${d?text('h',cx-18,(cy+py)/2+8,'#8a6a10'):''}${text('r',(cx+B)/2+14,(cy+py)/2+22,'#2353c4')}`}
+const B=(w,h,d,x=0,y=0,z=0)=>new THREE.BoxGeometry(w,h,d).translate(x,y,z);
+const O=(r,x=0,y=0)=>new THREE.SphereGeometry(r,32,20).translate(x,y,0);
+const cone=(r,h)=>[[new THREE.ConeGeometry(r,h,64),0x1e88e5]],ax=(r,h)=>[['r',[0,-h/2,0],[r,-h/2,0]],['h',[0,-h/2,0],[0,h/2,0]],['l',[0,h/2,0],[r,-h/2,0]]];
+const half=(r,c)=>[new THREE.SphereGeometry(r,48,24,0,2*PI,PI/2,PI/2),c,.6];
+const hollow=(R,r)=>[half(R,0x1e88e5),half(r,0xfdd835),[new THREE.RingGeometry(r,R,64).rotateX(-PI/2),0xe53935]];
+const prismOf=(pts,h)=>new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p=>new THREE.Vector2(...p))),{depth:h,bevelEnabled:false}).rotateX(-PI/2);
+const f=bn;let q=12,exFace=false;
+const Q={
+12:()=>[cone(7,24),`h = ২৪, V = ১২৩২ (π = ২২/৭)
+r² = 3V/(πh) = ৪৯, r = ৭
+হেলানো উচ্চতা l = √(২৪² + ৭²) = ২৫ সে.মি.`,ax(7,24)],
+13:()=>[cone(3.5,5),`বড় বাহু ৫ অক্ষ, তাই h = ৫, r = ৩.৫
+আয়তন = ⅓πr²h = ${f(PI*12.25*5/3)} ঘন সে.মি.`,ax(3.5,5)],
+14:()=>[[[O(6),0x8e24aa]],`সমগ্রতল = 4πr² = ${f(144*PI)} বর্গ সে.মি.
+আয়তন = (4/3)πr³ = ${f(288*PI)} ঘন সে.মি.`,[['r',[0,0,0],[6,0,0]]]],
+15:()=>[[[O(6,-24),0xe53935],[O(8,-8),0x43a047],[O(1,3),0xfdd835],[O(9,15),0x1e88e5]],`৬³ + ৮³ + r³ = ৯³
+r³ = ৭২৯ − ২১৬ − ৫১২ = ১
+r = ১ সে.মি.`],
+16:()=>[hollow(6.5,4.5),`বাইরের ব্যাস ১৩, ভেতরের ব্যাস ১৩ − ২×২ = ৯
+d³ = ১৩³ − ৯³ = ১৪৬৮
+নতুন গোলকের ব্যাস d = ${f(Math.cbrt(1468))} সে.মি.`],
+17:()=>[hollow(5,Math.cbrt(61)),`ভেতরের ব্যাসার্ধ³ = ৫³ − ৪³ = ৬১
+ভেতরের ব্যাসার্ধ = ${f(Math.cbrt(61))}
+পুরুত্ব = ${f(5-Math.cbrt(61))} সে.মি.`],
+18:()=>[[[O(6,-12),0xe53935],...[0,1,2,3].map(i=>[cyl(3,3,8,40).translate(i*7,0,0),0x1e88e5])],`গোলক = (4/3)π×৬³ = ২৮৮π
+একটি সিলিন্ডার = π×৩²×৮ = ৭২π
+সংখ্যা = ২৮৮π ÷ ৭২π = ৪টি`],
+19:()=>{const r=22/PI;return[[[O(r),0xfb8c00],[B(2*r,2*r,2*r),0x1e88e5,.2]],`r = ২২/π = ${f(r)}, বাক্সের ধার = 2r = ${f(2*r)}
+ফাঁকা আয়তন = (2r)³ − (4/3)πr³ = ${f(8*r**3-4/3*PI*r**3)} ঘন সে.মি.`,[['r',[0,0,0],[r,0,0]]]]},
+20:()=>{cutDraw(13,12,5);return[null,`PB = √(১৩² − ১২²) = ৫
+ক্ষেত্রফল = π×৫² = ${f(25*PI)} বর্গ সে.মি.`]},
+21:()=>[[[B(160,80,120),0xfb8c00,.3],[B(154,74,114),0xfdd835,.85]],`ভেতরের মাপ = ১.৫৪ × ১.১৪ × ০.৭৪ মি.
+ভেতরের তল = 2(lw + wh + hl) = ${f(7.4776)} বর্গ মি.
+রং করার খরচ = ${f(7.4776*14.44)} টাকা`],
+22:()=>[[[B(120,8,3,0,0,43.5),0xe53935],[B(120,8,3,0,0,-43.5),0xe53935],[B(3,8,84,58.5),0x8e24aa],[B(3,8,84,-58.5),0x8e24aa],[B(114,.5,84,0,-4),0x43a047]],`প্রাচীরের আয়তন = (১২০×৯০ − ১১৯.৫×৮৯.৫)×২ = ২০৯.৫ ঘন মি.
+একটি ইট = ০.২৫×০.১২৫×০.০৮ = ০.০০২৫ ঘন মি.
+ইট লাগবে = ৮৩৮০০টি
+(দেখার সুবিধায় প্রাচীর মোটা করে আঁকা)`],
+23:()=>[[[B(16,12,12),0x1e88e5,.75],[B(16,.4,12,0,-6.3),0xe53935]],`তলার ক্ষেত্রফল = ১৯২০ ÷ ১০ = ১৯২
+4k × 3k = ১৯২, k = ৪
+দৈর্ঘ্য ১৬, প্রস্থ ১২, উচ্চতা = ২৩০৪ ÷ ১৯২ = ১২ সে.মি.`],
+24:()=>{const r=Math.sqrt(2000/PI),l=Math.hypot(r,7.5);return[cone(r,7.5),`πr² = ২০০০, r = ${f(r)}
+l = √(r² + ৭.৫²) = ${f(l)}
+ক্যানভাস = πrl = ${f(PI*r*l)} বর্গ মি.`,ax(r,7.5)]},
+25:()=>[prismOf([[0,0],[10,0],[10,10],[3.6,14.8],[0,10]],12.5),`ধরে নেওয়া: ৬ ও ৮ বাহুর মাঝে ৯০°, বাকি অংশ ১০ বাহুর বর্গ
+ভূমি = ½×৬×৮ + ১০² = ১২৪
+সমগ্রতল = ২×১২৪ + ৪৪×১২.৫ = ৭৯৮ বর্গ সে.মি.
+আয়তন = ১২৪×১২.৫ = ১৫৫০ ঘন সে.মি.`],
+26:()=>[cyl(4,4,5,6),M.prism[2]({n:6,a:4,h:5})[1]],
+27:()=>[new THREE.ConeGeometry(6,10,6),M.pyr[2]({n:6,a:6,h:10})[1]],
+28:()=>[new THREE.ConeGeometry(8/Math.sqrt(3),8*Math.sqrt(2/3),3),`সমগ্রতল = √3 a² = ${f(64*Math.sqrt(3))} বর্গ সে.মি.
+আয়তন = a³/(6√2) = ${f(512/6/Math.SQRT2)} ঘন সে.মি.`],
+29:()=>{const t=M.tower[2]({a:2,H:3,h:3});return[t[0],'ধরে নেওয়া: নিচের অংশ ২ × ২ × ৩ মি.\n'+t[1],t[2]]},
+30:()=>{const g=Math.sqrt(115);return[prismOf([[-9,0],[9,0],[9,5],[0,5+g],[-9,5]],25).rotateX(PI/2),`চালার উচ্চতা = √(১৪² − ৯²) = ${f(g)}
+আয়তন = ২৫×১৮×৫ + ½×১৮×${f(g)}×২৫ = ${f(2250+225*g)} ঘন মি.`]}};
+const QT={
+12:'একটি সমবৃত্তভূমিক কোণকের উচ্চতা ২৪ সে.মি. এবং আয়তন ১২৩২ ঘন সে.মি.। এর হেলানো উচ্চতা কত?',
+13:'একটি সমকোণী ত্রিভুজের সমকোণ সংলগ্ন দুই বাহু ৫ সে.মি. ও ৩.৫ সে.মি.। একে বড় বাহুর চতুর্দিকে ঘোরালে উৎপন্ন ঘনবস্তুর আয়তন কত?',
+14:'৬ সে.মি. ব্যাসার্ধের একটি গোলকের সমগ্রতলের ক্ষেত্রফল ও আয়তন নির্ণয় করো।',
+15:'৬, ৮ ও r সে.মি. ব্যাসার্ধের তিনটি নিরেট কাচের গোলক গলিয়ে ৯ সে.মি. ব্যাসার্ধের একটি গোলক তৈরি করা হলো। r এর মান কত?',
+16:'একটি ফাঁপা লোহার গোলকের বাইরের ব্যাস ১৩ সে.মি. এবং পুরুত্ব ২ সে.মি.। এর লোহা গলিয়ে নিরেট গোলক তৈরি করলে তার ব্যাস কত?',
+17:'৪ সে.মি. ব্যাসার্ধের একটি নিরেট গোলক গলিয়ে ৫ সে.মি. বহির্ব্যাসার্ধের সমান পুরুত্বের ফাঁপা গোলক তৈরি করা হলো। পুরুত্ব কত?',
+18:'৬ সে.মি. ব্যাসার্ধের একটি নিরেট লোহার গোলক গলিয়ে ৮ সে.মি. দৈর্ঘ্য ও ৬ সে.মি. ব্যাসের কতটি নিরেট সিলিন্ডার তৈরি করা যাবে?',
+19:'২২/π সে.মি. ব্যাসার্ধের একটি গোলক একটি ঘনাকৃতি বাক্সে ঠিকভাবে এঁটে যায়। বাক্সটির ফাঁকা অংশের আয়তন কত?',
+20:'১৩ সে.মি. ব্যাসার্ধের একটি গোলকের কেন্দ্র থেকে ১২ সে.মি. দূরে ব্যাসের ওপর লম্ব সমতল গোলকটিকে ছেদ করেছে। উৎপন্ন বৃত্তাকার তলের ক্ষেত্রফল কত?',
+21:'ঢাকনাসহ একটি কাঠের বাক্সের বাইরের মাপ ১.৬ মি. × ১.২ মি. × ০.৮ মি. এবং কাঠের পুরুত্ব ৩ সে.মি.। ভেতরের তলের ক্ষেত্রফল এবং প্রতি বর্গমিটার ১৪.৪৪ টাকা হিসেবে ভেতরটা রং করার খরচ কত?',
+22:'১২০ মি. × ৯০ মি. (বহিরমাপ) আয়তাকার বাগানের চারপাশে ২ মি. উঁচু ও ২৫ সে.মি. পুরু প্রাচীর দিতে ২৫ × ১২.৫ × ৮ সে.মি. মাপের কতটি ইট লাগবে?',
+23:'একটি আয়তাকার ঘনবস্তুর দৈর্ঘ্য ও প্রস্থের অনুপাত ৪:৩ এবং আয়তন ২৩০৪ ঘন সে.মি.। প্রতি বর্গ সে.মি. ১০ টাকা দরে তলায় সীসার প্রলেপ দিতে ১৯২০ টাকা খরচ হলে দৈর্ঘ্য, প্রস্থ ও উচ্চতা কত?',
+24:'একটি কোণকাকৃতি তাঁবুর উচ্চতা ৭.৫ মিটার। এই তাঁবু দিয়ে ২০০০ বর্গমিটার জমি ঘিরতে কতটুকু ক্যানভাস লাগবে?',
+25:'একটি পঞ্চভুজাকার প্রিজমের ভূমির দুইটি বাহু ৬ সে.মি. ও ৮ সে.মি. এবং অপর তিনটি বাহুর প্রত্যেকটি ১০ সে.মি.। প্রিজমটির উচ্চতা ১২.৫ সে.মি. হলে সমগ্রতলের ক্ষেত্রফল ও আয়তন কত?',
+26:'৪ সে.মি. বাহুবিশিষ্ট সুষম ষড়ভুজাকার প্রিজমের উচ্চতা ৫ সে.মি.। সমগ্রতলের ক্ষেত্রফল ও আয়তন কত?',
+27:'৬ সে.মি. বাহুবিশিষ্ট সুষম ষড়ভুজের ওপর অবস্থিত পিরামিডের উচ্চতা ১০ সে.মি.। সমগ্রতলের ক্ষেত্রফল ও আয়তন কত?',
+28:'একটি সুষম চতুস্তলকের প্রতিটি ধার ৮ সে.মি. হলে সমগ্রতলের ক্ষেত্রফল ও আয়তন কত?',
+29:'একটি স্থাপনার নিচের অংশ ৩ মি. দৈর্ঘ্যবিশিষ্ট আয়তাকার ঘনবস্তু এবং উপরের অংশ সুষম পিরামিড। পিরামিডের ভূমির বাহু ২ মি. ও উচ্চতা ৩ মি. হলে সমগ্রতলের ক্ষেত্রফল ও আয়তন কত?',
+30:'২৫ মি. × ১৮ মি. ভূমির ওপর একটি দোচালা গুদাম ঘরের দেয়ালের উচ্চতা ৫ মি. এবং প্রতিটি চালার প্রস্থ ১৪ মি.। গুদাম ঘরটির আয়তন কত?'};
+const Z=(t,a,b)=>[t,a,b],o=[0,0,0];
+const xyz=(x,y,z,w,h,d,n=['l','b','h'])=>[Z(n[0],[x,y,z],[x+w,y,z]),Z(n[1],[x+w,y,z],[x+w,y,z-d]),Z(n[2],[x+w,y,z],[x+w,y+h,z])];
+const shell=r=>[Z('R',o,[r,0,0]),Z('r',o,[0,0,r===6.5?4.5:Math.cbrt(61)])];
+const MK={
+15:()=>[Z('৬',[-24,0,0],[-18,0,0]),Z('৮',[-8,0,0],[0,0,0]),Z('r',[3,0,0],[4,0,0]),Z('৯',[15,0,0],[24,0,0])],
+16:()=>shell(6.5),17:()=>shell(5),
+18:()=>[Z('R',[-12,0,0],[-6,0,0]),Z('r',[0,4,0],[3,4,0]),Z('h',[24,-4,0],[24,4,0])],
+19:()=>{const r=22/PI;return[Z('r',o,[r,0,0]),Z('a',[-r,-r,r],[r,-r,r])]},
+21:()=>xyz(-80,-40,60,160,80,120),
+22:()=>xyz(-60,-4,45,120,8,90),
+23:()=>xyz(-8,-6,6,16,12,12),
+25:()=>[Z('১০',[0,12.5,0],[10,12.5,0]),Z('১০',[10,12.5,0],[10,12.5,-10]),Z('৮',[10,12.5,-10],[3.6,12.5,-14.8]),Z('৬',[3.6,12.5,-14.8],[0,12.5,-10]),Z('১০',[0,12.5,-10],[0,12.5,0]),Z('h',[10,0,0],[10,12.5,0])],
+26:()=>M.prism[2]({n:6,a:4,h:5})[2],
+27:()=>M.pyr[2]({n:6,a:6,h:10})[2],
+28:()=>{const R0=8/Math.sqrt(3),y=-4*Math.sqrt(2/3);return[Z('a',[0,y,R0],[R0*Math.sin(2*PI/3),y,R0*Math.cos(2*PI/3)]),Z('h',[0,y,0],[0,-y,0])]},
+30:()=>[Z('b',[-9,0,25],[9,0,25]),Z('L',[9,0,25],[9,0,0]),Z('h',[9,0,25],[9,5,25]),Z('১৪',[9,5,25],[0,5+Math.sqrt(115),25])]};
+const SOL={
+12:()=>`দেওয়া আছে, উচ্চতা h = ২৪ সে.মি., আয়তন V = ১২৩২ ঘন সে.মি.
+ধরি, ভূমির ব্যাসার্ধ r এবং হেলানো উচ্চতা l
+১) আয়তনের সূত্র: V = ⅓πr²h
+১২৩২ = ⅓ × (২২/৭) × r² × ২৪
+r² = (১২৩২ × ৩ × ৭) ÷ (২২ × ২৪) = ৪৯
+r = ৭ সে.মি.
+২) l = √(h² + r²) = √(৫৭৬ + ৪৯) = √৬২৫ = ২৫
+উত্তর: হেলানো উচ্চতা ২৫ সে.মি.`,
+13:()=>`বড় বাহু ৫ সে.মি. কে অক্ষ করে ঘোরালে একটি কোণক পাওয়া যায়।
+কোণকের উচ্চতা h = ৫ সে.মি., ব্যাসার্ধ r = ৩.৫ সে.মি.
+আয়তন V = ⅓πr²h
+= ⅓ × π × (৩.৫)² × ৫
+= ⅓ × π × ১২.২৫ × ৫
+= ৬৪.১৪ ঘন সে.মি. (প্রায়)`,
+14:()=>`ব্যাসার্ধ r = ৬ সে.মি.
+১) সমগ্রতল = 4πr²
+= ৪ × π × ৩৬ = ১৪৪π
+= ৪৫২.৩৯ বর্গ সে.মি.
+২) আয়তন = (4/3)πr³
+= (৪/৩) × π × ২১৬ = ২৮৮π
+= ৯০৪.৭৮ ঘন সে.মি.`,
+15:()=>`গলিয়ে নতুন গোলক বানালে মোট আয়তন একই থাকে।
+(4/3)π×৬³ + (4/3)π×৮³ + (4/3)πr³ = (4/3)π×৯³
+উভয় পক্ষকে (4/3)π দিয়ে ভাগ করে,
+৬³ + ৮³ + r³ = ৯³
+২১৬ + ৫১২ + r³ = ৭২৯
+r³ = ৭২৯ − ৭২৮ = ১
+উত্তর: r = ১ সে.মি.`,
+16:()=>`বাইরের ব্যাসার্ধ R = ১৩/২ = ৬.৫ সে.মি.
+ভেতরের ব্যাসার্ধ = ৬.৫ − ২ = ৪.৫ সে.মি.
+লোহার আয়তন = (4/3)π(৬.৫³ − ৪.৫³)
+নতুন নিরেট গোলকের ব্যাসার্ধ x হলে,
+(4/3)πx³ = (4/3)π(২৭৪.৬২৫ − ৯১.১২৫)
+x³ = ১৮৩.৫
+x = ৫.৬৮
+উত্তর: ব্যাস = 2x = ১১.৩৭ সে.মি. (প্রায়)`,
+17:()=>`নিরেট গোলকের ব্যাসার্ধ ৪, ফাঁপা গোলকের বহির্ব্যাসার্ধ R = ৫ সে.মি.
+ভেতরের ব্যাসার্ধ r হলে, দুই ক্ষেত্রে লোহার আয়তন সমান।
+(4/3)π(৫³ − r³) = (4/3)π×৪³
+১২৫ − r³ = ৬৪
+r³ = ৬১, r = ৩.৯৪
+উত্তর: পুরুত্ব = ৫ − ৩.৯৪ = ১.০৬ সে.মি. (প্রায়)`,
+18:()=>`১) গোলকের ব্যাসার্ধ ৬ সে.মি.
+আয়তন = (4/3)π×৬³ = ২৮৮π ঘন সে.মি.
+২) সিলিন্ডারের ব্যাস ৬, তাই ব্যাসার্ধ ৩ সে.মি., দৈর্ঘ্য ৮ সে.মি.
+আয়তন = πr²h = π×৯×৮ = ৭২π ঘন সে.মি.
+৩) সিলিন্ডারের সংখ্যা = ২৮৮π ÷ ৭২π = ৪
+উত্তর: ৪টি`,
+19:()=>{const r=22/PI;return`গোলক বাক্সে ঠিকভাবে আঁটে, তাই বাক্সের ধার a = গোলকের ব্যাস
+r = ২২/π = ${f(r)} সে.মি.
+a = 2r = ${f(2*r)} সে.মি.
+১) বাক্সের আয়তন = a³ = ${f(8*r**3)}
+২) গোলকের আয়তন = (4/3)πr³ = ${f(4/3*PI*r**3)}
+৩) ফাঁকা অংশ = বাক্স − গোলক
+= ${f(8*r**3-4/3*PI*r**3)} ঘন সে.মি. (প্রায়)`},
+20:()=>`গোলকের ব্যাসার্ধ OB = ১৩ সে.মি., কেন্দ্র থেকে তলের দূরত্ব OP = ১২ সে.মি.
+তলচ্ছেদটি একটি বৃত্ত, এবং OPB সমকোণী ত্রিভুজ।
+১) PB² = OB² − OP² = ১৬৯ − ১৪৪ = ২৫
+PB = ৫ সে.মি.
+২) ক্ষেত্রফল = π×PB² = ২৫π
+= ৭৮.৫৪ বর্গ সে.মি. (প্রায়)`,
+21:()=>`কাঠের পুরুত্ব ৩ সে.মি. = ০.০৩ মি., দুই দিকে মোট ০.০৬ মি. বাদ যাবে।
+১) ভেতরের দৈর্ঘ্য = ১.৬ − ০.০৬ = ১.৫৪ মি.
+প্রস্থ = ১.২ − ০.০৬ = ১.১৪ মি.
+উচ্চতা = ০.৮ − ০.০৬ = ০.৭৪ মি.
+২) ভেতরের তল = 2(lb + bh + hl)
+= ২(১.৭৫৫৬ + ০.৮৪৩৬ + ১.১৩৯৬)
+= ৭.৪৭৭৬ বর্গ মি.
+৩) খরচ = ৭.৪৭৭৬ × ১৪.৪৪ = ১০৭.৯৮ টাকা`,
+22:()=>`প্রাচীরসহ (বাইরের) মাপ ১২০ মি. × ৯০ মি., পুরুত্ব ০.২৫ মি.
+১) ভেতরের দৈর্ঘ্য = ১২০ − ০.৫ = ১১৯.৫ মি.
+ভেতরের প্রস্থ = ৯০ − ০.৫ = ৮৯.৫ মি.
+২) প্রাচীরের ভূমির ক্ষেত্রফল = ১০৮০০ − ১০৬৯৫.২৫ = ১০৪.৭৫ বর্গ মি.
+৩) প্রাচীরের আয়তন = ১০৪.৭৫ × ২ = ২০৯.৫ ঘন মি.
+৪) একটি ইট = ০.২৫ × ০.১২৫ × ০.০৮ = ০.০০২৫ ঘন মি.
+৫) ইটের সংখ্যা = ২০৯.৫ ÷ ০.০০২৫ = ৮৩৮০০টি`,
+23:()=>`ধরি, দৈর্ঘ্য 4x ও প্রস্থ 3x সে.মি.
+১) তলার ক্ষেত্রফল = মোট খরচ ÷ দর = ১৯২০ ÷ ১০ = ১৯২ বর্গ সে.মি.
+২) 4x × 3x = ১৯২
+12x² = ১৯২, x² = ১৬, x = ৪
+দৈর্ঘ্য = ১৬ সে.মি., প্রস্থ = ১২ সে.মি.
+৩) উচ্চতা = আয়তন ÷ তলার ক্ষেত্রফল = ২৩০৪ ÷ ১৯২ = ১২ সে.মি.`,
+24:()=>`তাঁবুর ভূমি বৃত্তাকার, ক্ষেত্রফল ২০০০ বর্গ মি., উচ্চতা h = ৭.৫ মি.
+১) πr² = ২০০০
+r² = ৬৩৬.৬২, r = ২৫.২৩ মি.
+২) l = √(r² + h²) = √(৬৩৬.৬২ + ৫৬.২৫) = ২৬.৩২ মি.
+৩) ক্যানভাস = বক্রতল = πrl
+= π × ২৫.২৩ × ২৬.৩২
+= ২০৮৬.৫ বর্গ মি. (প্রায়)`,
+25:()=>`ধরে নেওয়া: ৬ ও ৮ বাহুর মাঝের কোণ ৯০°, বাকি অংশ ১০ বাহুর বর্গ।
+১) কর্ণ = √(৬² + ৮²) = ১০
+২) ভূমি = ত্রিভুজ + বর্গ = ½×৬×৮ + ১০² = ২৪ + ১০০ = ১২৪ বর্গ সে.মি.
+৩) পরিসীমা = ৬ + ৮ + ১০ + ১০ + ১০ = ৪৪ সে.মি.
+৪) পার্শ্বতল = পরিসীমা × উচ্চতা = ৪৪ × ১২.৫ = ৫৫০
+৫) সমগ্রতল = ২×১২৪ + ৫৫০ = ৭৯৮ বর্গ সে.মি.
+৬) আয়তন = ভূমি × উচ্চতা = ১২৪ × ১২.৫ = ১৫৫০ ঘন সে.মি.`,
+26:()=>`বাহু a = ৪, উচ্চতা h = ৫ সে.মি.
+১) ভূমি = (3√3/2)a² = ২৪√৩ = ৪১.৫৭ বর্গ সে.মি.
+২) পরিসীমা = ৬×৪ = ২৪ সে.মি.
+৩) পার্শ্বতল = ২৪×৫ = ১২০
+৪) সমগ্রতল = ২×৪১.৫৭ + ১২০ = ২০৩.১৪ বর্গ সে.মি.
+৫) আয়তন = ৪১.৫৭×৫ = ২০৭.৮৫ ঘন সে.মি.`,
+27:()=>`বাহু a = ৬, উচ্চতা h = ১০ সে.মি.
+১) ভূমি = (3√3/2)a² = ৫৪√৩ = ৯৩.৫৩ বর্গ সে.মি.
+২) অন্তর্ব্যাসার্ধ r = (√3/2)a = ৫.১৯৬
+৩) হেলানো উচ্চতা l = √(h² + r²) = √(১০০ + ২৭) = ১১.২৭
+৪) পার্শ্বতল = ½×পরিসীমা×l = ½×৩৬×১১.২৭ = ২০২.৮৫
+৫) সমগ্রতল = ৯৩.৫৩ + ২০২.৮৫ = ২৯৬.৩৮ বর্গ সে.মি.
+৬) আয়তন = ⅓×৯৩.৫৩×১০ = ৩১১.৭৭ ঘন সে.মি.`,
+28:()=>`ধার a = ৮ সে.মি.। চতুস্তলকের ৪টি তলই সমবাহু ত্রিভুজ।
+১) একটি তল = (√3/4)a² = ১৬√৩ = ২৭.৭১
+২) সমগ্রতল = ৪×২৭.৭১ = ১১০.৮৫ বর্গ সে.মি.
+৩) উচ্চতা h = a√(2/3) = ৬.৫৩ সে.মি.
+৪) আয়তন = ⅓×২৭.৭১×৬.৫৩ = ৬০.৩৪ ঘন সে.মি.`,
+29:()=>`ধরে নেওয়া: নিচের ঘনবস্তুর ভূমি ২×২ মি., উচ্চতা ৩ মি.
+পিরামিডের বাহু a = ২, উচ্চতা h = ৩ মি.
+১) হেলানো উচ্চতা l = √(h² + (a/2)²) = √১০ = ৩.১৬
+২) পিরামিডের পার্শ্বতল = ½×৮×৩.১৬ = ১২.৬৫
+৩) ঘনবস্তুর চার পাশ = ৪×২×৩ = ২৪, তলা = ৪
+৪) সমগ্রতল = ১২.৬৫ + ২৪ + ৪ = ৪০.৬৫ বর্গ মি.
+৫) আয়তন = ২×২×৩ + ⅓×৪×৩ = ১২ + ৪ = ১৬ ঘন মি.`,
+30:()=>`দৈর্ঘ্য L = ২৫, প্রস্থ b = ১৮, দেয়াল h = ৫, প্রতিটি চালা ১৪ মি.
+১) নিচের অংশের আয়তন = ২৫×১৮×৫ = ২২৫০ ঘন মি.
+২) চালার অংশের প্রস্থচ্ছেদ সমদ্বিবাহু ত্রিভুজ: বাহু ১৪, ১৪, ভূমি ১৮
+ত্রিভুজের উচ্চতা = √(১৪² − ৯²) = √১১৫ = ১০.৭২
+৩) ত্রিভুজের ক্ষেত্রফল = ½×১৮×১০.৭২ = ৯৬.৫১
+৪) চালার অংশের আয়তন = ৯৬.৫১×২৫ = ২৪১২.৮৫
+৫) মোট আয়তন = ২২৫০ + ২৪১২.৮৫ = ৪৬৬২.৮৫ ঘন মি.`};
+M.ex=['অনুশীলনী ১২–৩০',[],()=>{flat(q==20);exFace=q>=25&&q<=28||q==30;const[g,t,m]=Q[q]();return[g,`<b>${f(q)} নং প্রশ্ন:</b> ${QT[q]}\n\n<b>সমাধান:</b>\n${SOL[q]()}`,MK[q]?MK[q]():m,q==19?52:q==23?60:-1]}];
+/* profile points are [radius, height] in units 0..10 */
+const arc=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n));
+const P={'আয়ত → বেলন':[[5,0],[5,10]],'ত্রিভুজ → কোণক':[[6,0],[0,10]],
+'অর্ধবৃত্ত → গোলক':arc(24,t=>[5*Math.sin(t*PI),5-5*Math.cos(t*PI)])};
+let prof=P['আয়ত → বেলন'],cur='prism',anim;
+const D=$('draw'),x=D.getContext('2d'),X=r=>20+r*22,Y=y=>240-y*22;
+function sketch(){x.clearRect(0,0,260,260);const cs=getComputedStyle(document.body);
+ x.strokeStyle=cs.color;x.lineWidth=1;x.setLineDash([6,4]);x.beginPath();x.moveTo(20,0);x.lineTo(20,260);x.stroke();x.setLineDash([]);
+ x.strokeStyle='#1d9c8e';x.lineWidth=3;x.beginPath();x.moveTo(20,Y(prof[0][1]));prof.forEach(p=>x.lineTo(X(p[0]),Y(p[1])));x.lineTo(20,Y(prof[prof.length-1][1]));x.stroke()}
+function marks(){const ys=prof.map(p=>p[1]),w=prof.reduce((m,p)=>p[0]>m[0]?p:m);
+ return[['h',[0,Math.min(...ys),0],[0,Math.max(...ys),0]],['r',[0,w[1],0],[0,w[1],w[0]]]]}
+function latheDraw(){
+ const q=[[0,prof[0][1]],...prof,[0,prof[prof.length-1][1]]],th=val.t*PI/180;
+ let vol=0,area=0;for(let i=1;i<q.length;i++){const[a,y]=q[i-1],[b,z]=q[i];vol+=(z-y)*(a*a+a*b+b*b);area+=(a+b)*Math.hypot(b-a,z-y)}
+ sketch();show(new THREE.LatheGeometry(q.map(p=>new THREE.Vector2(...p)),64,0,th),30,marks());
+ $('out').textContent=`ঘনবস্তুর আয়তন ≈ ${bn(Math.abs(vol)*PI/3*val.t/360)} ঘন একক
+বাঁকা ও বৃত্তাকার তল ≈ ${bn(area*PI*val.t/360)} বর্গ একক${val.t<360?'\n(কাটা মুখ দুটি হিসাবে ধরা হয়নি)':''}`}
+function update(){if(cur=='lathe')return latheDraw();if(cur=='ex')[...$('qs').children].forEach((b,i)=>b.setAttribute('aria-pressed',i+12==q));const[g,t,m,full]=M[cur][2](val);if(g)show(g,20,m,full);$('out').innerHTML=t}
+function flat(on){V.style.display=on?'none':'block';$('hint').style.display=on?'none':'';$('cutsvg').style.display=on?'block':'none'}
+function pick(k){cancelAnimationFrame(anim);cur=k;$('lathe').hidden=k!='lathe';flat(k=='cut');$('qs').style.display=k=='ex'?'flex':'none';$('samples').style.display=k=='cut'?'flex':'none';
+ [...$('tabs').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.k==k));
+ $('sl').innerHTML='';M[k][1].forEach(s=>{const[name,min,max]=N[s],l=document.createElement('label'),i=document.createElement('input'),t=document.createElement('span');
+  i.type='range';i.min=min;i.max=max;i.value=val[s];i.id=s;t.textContent=`${name} = ${bn(val[s])}`;
+  i.oninput=()=>{cancelAnimationFrame(anim);val[s]=+i.value;t.textContent=`${name} = ${bn(val[s])}`;update()};l.append(t,i);$('sl').append(l)});update()}
+function btn(box,text,fn,k){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(k)b.dataset.k=k;$(box).append(b)}
+for(const k in M)btn('tabs',M[k][0],()=>pick(k),k);
+for(const k in P)btn('presets',k,()=>{cancelAnimationFrame(anim);prof=P[k];latheDraw()});
+[['অনু. ১১: r ১৩, h ১২',13,12],['r ৫, h ৩',5,3]].forEach(([t,r,d])=>btn('samples',t,()=>{val.R=r;val.d=d;pick('cut')}));
+for(const k in Q)btn('qs',bn(+k)+' নং',()=>{q=+k;update()});
+$('spin').onclick=()=>{cancelAnimationFrame(anim);let d=5;const step=()=>{val.t=d;$('t').value=d;$('t').previousSibling.textContent=`${N.t[0]} = ${bn(d)}`;latheDraw();if(d<360){d=Math.min(360,d+4);anim=requestAnimationFrame(step)}};step()};
+addEventListener('resize',render);
+pick('prism');
+</script></body></html>
